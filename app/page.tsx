@@ -1,43 +1,37 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 interface Product {
-  inventoryId: string;
+  id: number;
+  productName: string;
   category: string;
-  product: string;
   warehouse: string;
   totalStock: number;
   reservedStock: number;
   availableStock: number;
 }
 
-export default function Home() {
+export default function HomePage() {
+  const router = useRouter();
+
   const [products, setProducts] = useState<Product[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [loading, setLoading] = useState(true);
 
-  const [selectedWarehouses, setSelectedWarehouses] = useState<
-    Record<string, string>
-  >({});
-
-  async function fetchProducts() {
+  const fetchProducts = async () => {
     try {
-      const response = await fetch("/api/products");
+      const res = await fetch("/api/products");
 
-      if (!response.ok) {
-        console.log("API Error");
-        return;
-      }
+      const data = await res.json();
 
-      const data = await response.json();
-
-      if (Array.isArray(data)) {
-        setProducts(data);
-      }
+      setProducts(data);
     } catch (error) {
-      console.log("Fetch Error:", error);
+      console.error(error);
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
   useEffect(() => {
     fetchProducts();
@@ -49,228 +43,97 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  const filteredProducts =
-    selectedCategory === "All"
-      ? products
-      : products.filter(
-          (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
-        );
-
-  async function reserveProduct(product: Product) {
+  const handleReserve = async (
+    inventoryId: number
+  ) => {
     try {
-      const warehouse = selectedWarehouses[product.inventoryId];
+      const res = await fetch(
+        "/api/reservations",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            inventoryId,
+            quantity: 1,
+          }),
+        }
+      );
 
-      if (!warehouse) {
-        alert("Select Warehouse First");
-        return;
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Reservation failed"
+        );
       }
 
-      const response = await fetch("/api/reservations", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          inventoryId: product.inventoryId,
-          warehouse,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.id) {
-        window.location.href = `/checkout?id=${data.id}`;
-      } else {
-        alert(data.error || "Reservation Failed");
-      }
-    } catch (error) {
-      console.log(error);
-      alert("Server Error");
+      router.push(
+        `/checkout?reservationId=${data.id}`
+      );
+    } catch (error: any) {
+      console.error(error);
+      alert(error.message);
     }
-  }
+  };
 
   return (
-    <main className="min-h-screen bg-black text-white relative overflow-hidden px-8 py-8">
+    <main className="min-h-screen bg-black text-white px-6 py-10">
+      <div className="mx-auto max-w-7xl">
+        <h1 className="mb-10 text-center text-5xl font-bold text-cyan-400">
+          Smart Inventory Reservation System
+        </h1>
 
-      {/* GRID */}
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,200,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,200,0.06)_1px,transparent_1px)] bg-[size:72px_72px]" />
-
-      <div className="relative z-10">
-
-        {/* HEADER */}
-        <div className="mb-14">
-
-          <p className="text-cyan-400 tracking-[0.3em] uppercase text-sm mb-4">
-            AI Powered Inventory Monitoring
-          </p>
-
-          <h1 className="text-[58px] font-bold tracking-[-3px] leading-[0.95] mb-5">
-            Smart Inventory
-            <br />
-            Reservation System
-          </h1>
-
-          <p className="text-gray-400 text-[20px] max-w-3xl leading-relaxed">
-            Real-time warehouse inventory management with intelligent stock
-            locking, reservation tracking and automated release system.
-          </p>
-
-        </div>
-
-        {/* CATEGORY */}
-        <div className="flex gap-4 mb-10 flex-wrap">
-
-          {["All", "Mobiles", "Cars", "Bikes", "Gaming"].map((category) => (
-
-            <button
-              key={category}
-              onClick={() => setSelectedCategory(category)}
-              className={`px-6 py-3 rounded-2xl border text-[18px] transition-all duration-300 ${
-                selectedCategory === category
-                  ? "bg-cyan-400 text-black border-cyan-300 shadow-[0_0_25px_rgba(0,255,200,0.3)]"
-                  : "border-cyan-500/20 text-white hover:border-cyan-400"
-              }`}
-            >
-              {category}
-            </button>
-
-          ))}
-
-        </div>
-
-        {/* PRODUCTS */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-10">
-
-          {filteredProducts.map((product) => (
-
-            <div
-              key={product.inventoryId}
-              className="relative rounded-[34px] border border-cyan-500/20 bg-[#020817]/95 px-9 py-8 shadow-[0_0_20px_rgba(0,255,200,0.06)]"
-            >
-
-              {/* LIVE DOT */}
-              <div className="absolute top-7 right-7 w-4 h-4 rounded-full bg-emerald-400 shadow-[0_0_15px_rgba(0,255,180,1)]" />
-
-              {/* CATEGORY */}
-              <p className="text-cyan-400 text-[15px] font-semibold mb-6">
-                {product.category}
-              </p>
-
-              {/* PRODUCT */}
-              <h2 className="text-[42px] font-bold tracking-[-2px] leading-[1.05] mb-5">
-                {product.product}
-              </h2>
-
-              {/* WAREHOUSE */}
-              <p className="text-gray-400 text-[18px] mb-10">
-                {product.warehouse} Warehouse
-              </p>
-
-              {/* STOCK */}
-              <div className="mb-8">
-
-                <div className="flex justify-between items-center mb-4">
-
-                  <span className="text-[18px] font-medium">
-                    Available Stock
-                  </span>
-
-                  <span className="text-cyan-400 text-[18px] font-semibold">
-                    {product.availableStock}
-                  </span>
-
-                </div>
-
-                <div className="w-full h-5 bg-slate-800 rounded-full overflow-hidden">
-
-                  <div
-                    className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full"
-                    style={{
-                      width: `${
-                        (product.availableStock / product.totalStock) * 100
-                      }%`,
-                    }}
-                  />
-
-                </div>
-
-              </div>
-
-              {/* STATS */}
-              <div className="grid grid-cols-2 gap-5 mb-8">
-
-                {/* TOTAL */}
-                <div className="rounded-[28px] border border-cyan-500/20 px-6 py-5">
-
-                  <p className="text-gray-400 text-[16px] mb-3">
-                    Total
-                  </p>
-
-                  <h3 className="text-[44px] font-bold leading-none">
-                    {product.totalStock}
-                  </h3>
-
-                </div>
-
-                {/* RESERVED */}
-                <div className="rounded-[28px] border border-cyan-500/20 px-6 py-5">
-
-                  <p className="text-gray-400 text-[16px] mb-3">
-                    Reserved
-                  </p>
-
-                  <h3 className="text-[44px] font-bold leading-none text-orange-400">
-                    {product.reservedStock}
-                  </h3>
-
-                </div>
-
-              </div>
-
-              {/* SELECT */}
-              <select
-                value={selectedWarehouses[product.inventoryId] || ""}
-                onChange={(e) =>
-                  setSelectedWarehouses({
-                    ...selectedWarehouses,
-                    [product.inventoryId]: e.target.value,
-                  })
-                }
-                className="w-full bg-black/40 border border-cyan-500/20 rounded-[24px] px-6 py-5 text-[18px] mb-7"
+        {loading ? (
+          <div className="text-center text-cyan-400">
+            Loading...
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {products.map((product) => (
+              <div
+                key={product.id}
+                className="rounded-2xl border border-cyan-500/20 bg-zinc-950 p-6 shadow-[0_0_30px_rgba(0,255,255,0.08)]"
               >
+                <h2 className="mb-2 text-2xl font-bold text-cyan-300">
+                  {product.productName}
+                </h2>
 
-                <option value="">Select Warehouse</option>
+                <p className="mb-1 text-zinc-400">
+                  Category: {product.category}
+                </p>
 
-                {[
-                  "Mumbai",
-                  "Delhi",
-                  "Bangalore",
-                  "Chennai",
-                  "Kolkata",
-                ].map((warehouse) => (
-                  <option key={warehouse} value={warehouse}>
-                    {warehouse}
-                  </option>
-                ))}
+                <p className="mb-1 text-zinc-400">
+                  Warehouse: {product.warehouse}
+                </p>
 
-              </select>
+                <p className="mb-1 text-emerald-400">
+                  Available Stock:{" "}
+                  {product.availableStock}
+                </p>
 
-              {/* BUTTON */}
-              <button
-                onClick={() => reserveProduct(product)}
-                className="w-full py-5 rounded-[26px] bg-gradient-to-r from-cyan-400 to-emerald-400 text-black font-bold text-[22px] shadow-[0_0_25px_rgba(0,255,200,0.22)] hover:scale-[1.01] transition-all duration-300"
-              >
-                Reserve Now
-              </button>
+                <p className="mb-6 text-yellow-400">
+                  Reserved Stock:{" "}
+                  {product.reservedStock}
+                </p>
 
-            </div>
-
-          ))}
-
-        </div>
-
+                <button
+                  onClick={() =>
+                    handleReserve(product.id)
+                  }
+                  disabled={
+                    product.availableStock <= 0
+                  }
+                  className="w-full rounded-xl bg-cyan-500 py-3 font-semibold text-black transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Reserve
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-
     </main>
   );
 }

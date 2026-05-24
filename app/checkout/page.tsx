@@ -1,36 +1,57 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  useRouter,
+  useSearchParams,
+} from "next/navigation";
 
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const reservationId = searchParams.get("reservationId");
+  const reservationId = useMemo(
+    () => searchParams.get("reservationId"),
+    [searchParams]
+  );
 
   const [timeLeft, setTimeLeft] = useState(600);
 
   useEffect(() => {
     if (!reservationId) return;
 
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          handleRelease();
-          clearInterval(timer);
-          return 0;
-        }
+    const endTime = Date.now() + 600 * 1000;
 
-        return prev - 1;
-      });
+    const interval = setInterval(() => {
+      const remaining = Math.max(
+        0,
+        Math.floor((endTime - Date.now()) / 1000)
+      );
+
+      setTimeLeft(remaining);
+
+      if (remaining <= 0) {
+        clearInterval(interval);
+        handleRelease(true);
+      }
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => clearInterval(interval);
   }, [reservationId]);
 
   const handleConfirm = async () => {
     try {
+      if (!reservationId) {
+        alert("Reservation not found");
+        return;
+      }
+
       const res = await fetch(
         `/api/reservations/${reservationId}/confirm`,
         {
@@ -38,30 +59,46 @@ function CheckoutContent() {
         }
       );
 
+      const data = await res.json();
+
       if (!res.ok) {
-        throw new Error("Confirmation failed");
+        throw new Error(
+          data.error || "Confirmation failed"
+        );
       }
 
       alert("Reservation confirmed!");
 
       router.push("/");
       router.refresh();
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      alert("Failed to confirm reservation");
+      alert(error.message);
     }
   };
 
-  const handleRelease = async () => {
+  const handleRelease = async (
+    auto = false
+  ) => {
     try {
-      await fetch(
+      if (!reservationId) return;
+
+      const res = await fetch(
         `/api/reservations/${reservationId}/release`,
         {
           method: "POST",
         }
       );
 
-      alert("Reservation released");
+      if (!res.ok) {
+        throw new Error("Release failed");
+      }
+
+      if (auto) {
+        alert("Reservation expired");
+      } else {
+        alert("Reservation cancelled");
+      }
 
       router.push("/");
       router.refresh();
@@ -82,11 +119,14 @@ function CheckoutContent() {
 
         <div className="mb-6 text-center">
           <p className="text-zinc-400 mb-2">
-            Reservation expires in:
+            Reservation expires in
           </p>
 
-          <div className="text-4xl font-bold text-emerald-400">
-            {minutes}:{seconds.toString().padStart(2, "0")}
+          <div className="text-5xl font-bold text-emerald-400">
+            {minutes}:
+            {seconds
+              .toString()
+              .padStart(2, "0")}
           </div>
         </div>
 
@@ -99,7 +139,7 @@ function CheckoutContent() {
           </button>
 
           <button
-            onClick={handleRelease}
+            onClick={() => handleRelease(false)}
             className="flex-1 rounded-xl border border-red-500 py-3 font-semibold text-red-400 transition hover:bg-red-500 hover:text-white"
           >
             Cancel
@@ -115,7 +155,7 @@ export default function CheckoutPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-black flex items-center justify-center text-cyan-400">
-          Loading checkout...
+          Loading...
         </div>
       }
     >
